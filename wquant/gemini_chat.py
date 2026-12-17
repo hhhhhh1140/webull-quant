@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 import requests
 
 API_BASE = "https://generativelanguage.googleapis.com/v1beta"
-DEFAULT_MODEL = "gemini-2.5-flash"
+DEFAULT_MODEL = "gemini-3-flash-preview"
 
 
 def model_name() -> str:

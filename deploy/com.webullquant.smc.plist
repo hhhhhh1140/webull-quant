@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.webullquant.smc</string>
+  <!-- SMC 日内双向模拟盘：锚定 SOXX 5m 结构（Sweep->MSS->FVG），看涨买 SOXL / 看跌买 SOXS，完全独立本地账本 -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/caffeinate</string><string>-i</string>
+    <string>/Users/hhh/webull-quant/.venv/bin/python</string><string>-u</string><string>-m</string><string>wquant</string>
+    <string>smc</string><string>paper</string><string>--watch</string>
+  </array>
+  <key>WorkingDirectory</key><string>/Users/hhh/webull-quant</string>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>60</integer>
+  <key>StandardOutPath</key><string>/Users/hhh/webull-quant/logs/smc.out.log</string>
+  <key>StandardErrorPath</key><string>/Users/hhh/webull-quant/logs/smc.err.log</string>
+</dict>
+</plist>

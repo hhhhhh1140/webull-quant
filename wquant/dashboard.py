@@ -324,8 +324,14 @@ def collect(settings: Settings) -> dict:
         data.setdefault("errors", {})["combined"] = f"{type(e).__name__}: {e}"[:300]
     try:
         from .paper_arena import arena_snapshot
+        from .smc_paper import smc_arena_card
         prices = (data.get("account") or {}).get("last_prices") or {}
-        data["arena"] = arena_snapshot(settings, prices=prices)
+        cards = arena_snapshot(settings, prices=prices)
+        try:
+            cards.append(smc_arena_card(settings, prices=prices))
+        except Exception as smc_exc:
+            data.setdefault("errors", {})["smc"] = f"{type(smc_exc).__name__}: {smc_exc}"[:300]
+        data["arena"] = cards
     except Exception as e:
         data["arena"] = None
         data.setdefault("errors", {})["arena"] = f"{type(e).__name__}: {e}"[:300]

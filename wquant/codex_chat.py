@@ -25,7 +25,8 @@ def answer(messages, *, facts="") -> str:
               f"明确提供的策略资料：{facts or '无'}\n"
               "按顺序排列的私聊问答，最后一条是当前问题：\n"
               + json.dumps(messages, ensure_ascii=False))
-    env = {key: os.environ[key] for key in ("HOME", "USER", "LOGNAME", "PATH", "TMPDIR", "LANG", "LC_ALL", "CODEX_HOME")
+    env = {key: os.environ[key] for key in ("HOME", "USER", "LOGNAME", "PATH", "TMPDIR", "LANG", "LC_ALL", "CODEX_HOME",
+                                           "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy")
            if key in os.environ}
     with TemporaryDirectory(prefix="wquant-codex-qa-") as directory:
         output = Path(directory) / "answer.txt"

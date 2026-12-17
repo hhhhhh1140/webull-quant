@@ -171,6 +171,7 @@ swing:
       rebuy_pct: 0.05
       rebuy_session: RTH
       core_session_start: "09:30"
+      bear_allow_long: true  # 三票 <= -2 时清空核心仓，但战术层仍允许夜盘顺势做多反弹 SOXL（避免与利率禁空门控双锁死）
     poll_seconds: 60
     sides: [long, short]
     # 宏观利率门控（A 版）：^IRX（13周短债）且 ^TNX（10年美债）昨日收盘均高于 60 日均线才允许夜盘做空 SOXS
@@ -256,3 +257,76 @@ fv_t:
     limit_offset_bps: 20
     time_in_force: DAY
     trading_session: ALL_DAY
+
+# ===== SMC V2 顺势双向模拟盘（python -m wquant smc）=====
+# 2026 全年 240 交易日实测优化（严格零未来函数）：
+#   1. 严格因果 1H 趋势过滤（已完成 1H K 线 EMA12/36）：1H 多头只做 SOXL，1H 空头只做 SOXS
+#   2. 3 根分形高低点（swing 3/3）过滤 5m 假扫损；仅在盘前 PRE + 正盘 RTH 交易（夜盘仅提供 ONH/ONL 流动性靶子，关掉负期望的夜盘/盘后交易）
+#   3. 15:50 ET 强制平仓不拖进盘后；取消 1R 过早保本，让 2.0R 盈利单跑出来
+# 独立模拟账本（state/smc_paper_<env>.json），不碰实盘/沙盒账户
+smc:
+  anchor_symbol: SOXX          # 严格在正股指数 ETF 上画结构，避免 3 倍杠杆损耗失真
+  long_symbol: SOXL            # 看涨 SMC 信号买入标的
+  short_symbol: SOXS           # 看跌 SMC 信号买入标的
+  interval: "5m"               # 5m 已收盘 K 线
+  market_source: auto          # auto（优先富途 24h，离线回落 Yahoo）| futu | yahoo
+  sessions_mode: all           # 读取全天数据（注入夜盘 ONH/ONL、盘前 PMH/PML），仅在 allowed_sessions 开仓
+  allowed_sessions: [PRE, RTH] # 只在盘前 PRE(04:15-09:10) + 正盘 RTH(09:45-15:15) 交易，剔除负期望 OVN/ATH
+  htf_bias_enabled: true       # 严格因果 1H 趋势过滤（.shift(1) 只用已完成 1H K 线，零未来函数）
+  htf_ema_fast: 12             # 1H 快均线
+  htf_ema_slow: 36             # 1H 慢均线
+  capital: 3000                # 独立模拟本金（美元）
+  position_frac: 0.50          # 正盘单笔仓位 50%
+  ext_position_frac: 0.30      # 盘前降仓至 30%（流动性薄、控风险）
+  ext_min_etf_volume: 10000    # 盘前目标 ETF 5m 成交量须 >= 1 万股才允许入场
+  swing_left: 3                # 分形高低点左侧确认根数（过滤 5m 杂波）
+  swing_right: 3               # 分形高低点右侧确认根数（零未来函数）
+  liquidity_lookback: 36       # 流动性池回溯根数（+ 昨日 PDH/PDL + 夜盘 ONH/ONL + 盘前 PMH/PML）
+  mss_window_bars: 8           # 扫流动性后最多 8 根 K 线内确认 MSS
+  fvg_ttl_bars: 12             # MSS + FVG 形成后等待回踩的最长有效根数
+  min_fvg_pct: 0.0008          # FVG 最小缺口宽度（SOXX 0.08%）
+  require_fvg: true            # 必须出现真实 3 根 K 线 FVG 缺口才挂等回踩
+  entry_start: "09:45"         # 正盘跳过开盘前 15 分钟噪音（美东时间；北京冬令时 22:45）
+  entry_end: "15:15"           # 正盘尾盘最后 45 分钟不开新仓
+  exit_time: "15:50"           # 正盘 15:50 ET 强制清仓，绝不拖进盘后
+  ext_exit_time: "19:50"       # 若开启 ATH 时的最晚强平时间
+  rth_flatten_1550: true       # 强制 15:50 清仓
+  sl_buffer_pct: 0.0015        # 扫损极值外侧 0.15% 结构止损缓冲
+  min_risk_pct: 0.003          # 止损距离下限（SOXX 0.3%）
+  max_risk_pct: 0.025          # 止损距离上限（SOXX 2.5%，过宽放弃）
+  max_etf_stop_pct: 0.08       # 3x ETF 单笔硬止损兜底 -8%
+  rr_target: 2.0               # SMC 止盈盈亏比目标 2.0R
+  breakeven_r: 0.0             # 不提前 1R 移保本，避免正常回调洗掉 2R 大单
+  max_trades_per_day: 4        # 单日最多开仓 4 笔
+  max_ext_trades_per_day: 2    # 其中盘前最多开 2 笔，保留正盘额度
+  max_daily_loss_pct: 0.04     # 单日已实现亏损达 -4% 熔断停开新仓
+  cooldown_bars: 2             # 平仓后冷却 2 根 K 线
+  spread_bps: 4.0              # 正盘模拟点差 4 bp
+  slippage_bps: 4.0            # 正盘模拟滑点 4 bp
+  ext_spread_bps: 18.0         # 盘前真实宽点差 18 bp
+  ext_slippage_bps: 10.0       # 盘前额外滑点 10 bp
+  fee_per_order: 0.10          # 单笔模拟费用 0.10 美元
+
+# ===== SOXX / SOXL 支撑位回踩 + 止跌微信监控（python -m wquant support-monitor）=====
+# 只在盘前~午夜清醒时段推送微信（PushPlus + ClawBot），00:30 后自动静音不打扰睡觉
+support_monitor:
+  enabled: true
+  anchor_symbol: SOXX
+  trade_symbol: SOXL
+  zone1_soxx_low: 136.80       # 第一档回踩区（昨收/夜盘低点）
+  zone1_soxx_high: 137.40
+  zone1_etf_low: 35.80
+  zone1_etf_high: 36.50
+  zone2_soxx_low: 135.10       # 第二档黄金回踩区（20日线）
+  zone2_soxx_high: 135.90
+  zone2_etf_low: 34.40
+  zone2_etf_high: 35.10
+  stop_soxx: 133.50            # 破位失效警戒线
+  stop_etf: 32.80
+  tp1_etf: 41.50               # 第一止盈目标提醒
+  tp2_etf: 45.50               # 第二止盈目标提醒
+  active_start_cst: "00:00"    # 全日 24 小时盯盘推送（夜盘+盘前+正盘+盘后）
+  active_end_cst: "24:00"
+  poll_seconds: 60             # 每 60 秒扫描一次
+  cooldown_minutes: 20         # 同状态至少间隔 20 分钟不重复刷屏
+  market_source: auto          # 优先本机富途 5m，离线回落 Yahoo

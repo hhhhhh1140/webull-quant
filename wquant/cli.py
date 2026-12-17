@@ -436,6 +436,47 @@ def cmd_scalp(args, s):
     return 0
 
 
+def cmd_smc(args, s):
+    from dataclasses import replace
+    from .smc import fetch_smc_bundle, format_backtest_report, run_backtest
+    from .smc_paper import print_status, run_paper_watch, smc_params_from_settings
+
+    params = smc_params_from_settings(s)
+    if getattr(args, "interval", None):
+        params = replace(params, interval=args.interval)
+    if getattr(args, "sessions", None):
+        params = replace(params, sessions_mode=args.sessions)
+    if getattr(args, "source", None):
+        params = replace(params, market_source=args.source)
+    if args.action == "status":
+        return print_status(s)
+    if args.action == "paper":
+        return run_paper_watch(s, watch=args.watch, poll_seconds=args.poll, params=params)
+    # backtest
+    soxx, soxl, soxs = fetch_smc_bundle(params, days=args.days)
+    if soxx.empty:
+        print("未能拉取到对齐的 SOXX/SOXL/SOXS 分钟线数据", file=sys.stderr)
+        return 1
+    res = run_backtest(soxx, soxl, soxs, params)
+    print(format_backtest_report(res, show_trades=args.trades))
+    return 0
+
+
+def cmd_support_monitor(args, s):
+    from .support_monitor import check_once, format_wechat_message, run_watch
+
+    if args.action == "watch":
+        return run_watch(s)
+    is_test = args.action == "test"
+    res = check_once(s, force_push=is_test or getattr(args, "push", False), is_test=is_test)
+    title, body = format_wechat_message(res["analysis"], is_test=is_test)
+    print(title)
+    print(body)
+    if res["pushed"]:
+        print(f"\n已推送至微信通道: {', '.join(res['channels'])}")
+    return 0
+
+
 def cmd_pair_study(args, s):
     from pathlib import Path
     from .intraday_data import DIR
@@ -846,6 +887,24 @@ def main(argv=None) -> int:
     sb.add_argument("--trades", type=int, default=0, help="打印最近 N 笔完整交易")
     sp = actions.add_parser("paper", help="读取 Webull 分时行情，在本地模拟成交")
     sp.add_argument("--watch", action="store_true", help="持续轮询行情，Ctrl-C 停止")
+    smc_p = sub.add_parser("smc", help="SMC 日内双向模拟盘（SOXX 定结构：看涨买 SOXL / 看跌买 SOXS）")
+    smc_sub = smc_p.add_subparsers(dest="action", required=True)
+    smc_bt = smc_sub.add_parser("backtest", help="用真实 SOXX/SOXL/SOXS 分钟线回测 SMC 双向策略")
+    smc_bt.add_argument("--days", type=int, default=30, help="回测最近 N 个自然日（默认 30；Yahoo 模式最多 60）")
+    smc_bt.add_argument("--interval", choices=["5m", "15m"], help="覆盖 K 线周期（默认读 config.yaml）")
+    smc_bt.add_argument("--sessions", choices=["all", "rth"], help="all=24h全时段(夜盘+盘前+正盘+盘后)，rth=仅正盘")
+    smc_bt.add_argument("--source", choices=["auto", "futu", "yahoo"], help="行情源覆盖")
+    smc_bt.add_argument("--trades", type=int, default=12, help="打印最近 N 笔模拟成交")
+    smc_run = smc_sub.add_parser("paper", help="运行本地实时 SMC 双向模拟盘（独立账本）")
+    smc_run.add_argument("--watch", action="store_true", help="跨交易日持续轮询监控")
+    smc_run.add_argument("--poll", type=int, default=30, help="盘中轮询间隔（秒），默认 30")
+    smc_run.add_argument("--interval", choices=["5m", "15m"], help="覆盖 K 线周期")
+    smc_run.add_argument("--sessions", choices=["all", "rth"], help="覆盖交易时段模式")
+    smc_run.add_argument("--source", choices=["auto", "futu", "yahoo"], help="行情源覆盖")
+    smc_sub.add_parser("status", help="查看 SMC 双向模拟盘权益、持仓、待回踩 FVG 与成交记录")
+    sm_p = sub.add_parser("support-monitor", help="SOXX/SOXL 支撑位回踩监控与止跌研判微信推送")
+    sm_p.add_argument("action", choices=["check", "test", "watch"], help="check=检查一次 / test=强制推一条微信测试 / watch=后台持续监控")
+    sm_p.add_argument("--push", action="store_true", help="check 模式下强制推送微信")
     pair = sub.add_parser("pair-study", help="比较仅交易 SOXL/SOXS 的夜盘及日内策略")
     pair.add_argument("--forward-dir", help="新增验证行情目录，默认读取 data/intraday/pair_forward")
     pair.add_argument("--trades", type=int, default=0, help="展示所选策略最近 N 笔历史模拟成交")
@@ -916,7 +975,7 @@ def main(argv=None) -> int:
     cmds = {"check": cmd_check, "futu-check": cmd_futu_check, "full-buy-plan": cmd_full_buy_plan, "wechat": cmd_wechat,
             "fetch": cmd_fetch, "backtest": cmd_backtest, "scan": cmd_scan,
             "execute": cmd_execute, "run": cmd_run, "status": cmd_status, "paper-arena": cmd_paper_arena, "orders": cmd_orders, "dashboard": cmd_dashboard, "intraday-bt": cmd_intraday, "compare": cmd_compare, "overnight-bt": cmd_overnight, "swing": cmd_swing,
-            "scalp": cmd_scalp, "pair-study": cmd_pair_study, "news-record": cmd_news_record,
+            "scalp": cmd_scalp, "smc": cmd_smc, "support-monitor": cmd_support_monitor, "pair-study": cmd_pair_study, "news-record": cmd_news_record,
             "regime-bt": cmd_regime_bt, "fair-value": cmd_fair_value, "fv-t": cmd_fv_t}
     return cmds[args.cmd](args, s)
 

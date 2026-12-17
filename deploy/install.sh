@@ -4,7 +4,7 @@ set -e
 cd "$(dirname "$0")"
 mkdir -p ~/Library/LaunchAgents ../logs
 pkill -f "wquant dashboard" 2>/dev/null || true   # 手动开的仪表盘先关掉，避免端口冲突
-for f in com.webullquant.tactical.plist com.webullquant.arena.plist com.webullquant.dashboard.plist com.webullquant.wechat.plist; do
+for f in com.webullquant.tactical.plist com.webullquant.arena.plist com.webullquant.smc.plist com.webullquant.support_monitor.plist com.webullquant.dashboard.plist com.webullquant.wechat.plist; do
   launchctl unload ~/Library/LaunchAgents/$f 2>/dev/null || true
   cp $f ~/Library/LaunchAgents/
   launchctl load ~/Library/LaunchAgents/$f

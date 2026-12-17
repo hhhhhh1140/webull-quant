@@ -30,7 +30,11 @@ ORDER = re.compile(
 )
 CONFIRM = re.compile(r"/?确认\s+([0-9a-fA-F]{8})")
 ASK_PREFIX = re.compile(r"^(gemini|gpt|codex)[:：\s]+(.+)$", re.IGNORECASE | re.DOTALL)
-HELP = ("可以发「策略状态」「最近回测」「Webull 模拟盘持仓」「富途持仓」，也可以直接和我聊天。\n"
+PRICE_QUERY = re.compile(
+    r"^(?:查价|报价|价格|行情|现价)?\s*([A-Za-z]{1,6}(?:-USD)?)\s*(?:现价|价格|行情|报价|多少钱|多少|最新价)?[？?]?$",
+    re.IGNORECASE,
+)
+HELP = ("可以发「行情」「查价 SOXL」「支撑 / 能买吗」「模拟盘」「策略状态」「最近回测」「Webull 模拟盘持仓」「富途持仓」，也可以直接问任何交易问题。\n"
         "问答模型：发「切换 Gemini」「切换 GPT」「切换自动」「当前模型」，或用「Gemini 问题」/「GPT 问题」单次指定。\n"
         "模拟盘限价单示例：买入 SOXL 2 股 限价 32.10。预览后回复确认码才会提交。\n"
         "回复「取消草稿」可清空待确认的订单。")
@@ -72,6 +76,19 @@ class Chat:
             return "聊天报单目前支持 Webull 模拟盘整股限价单。\n" + HELP
         if text in {"状态", "策略状态", "/状态"}:
             return chat_strategy.strategy_status(self.sandbox)
+        if text in {"行情", "价格", "现价", "报价", "实时行情"}:
+            return self._live_quotes(["SOXX", "SOXL", "SOXS", "BTC-USD"])
+        if text in {"支撑", "支撑位", "止跌", "止跌了吗", "能买吗", "可以买吗", "监控", "支撑监控"}:
+            return self._support_report()
+        if text in {"模拟盘", "模拟盘状态", "smc", "SMC", "对比"}:
+            return self._arena_summary()
+        if (m := PRICE_QUERY.fullmatch(text)) and any(
+            k in text for k in ("查价", "报价", "价格", "行情", "现价", "多少")
+        ):
+            sym = m[1].upper()
+            if sym == "BTC":
+                sym = "BTC-USD"
+            return self._live_quotes([sym])
         if text in {"最近回测", "最新回测", "/回测"}:
             return chat_strategy.latest_backtest()
         if text in {"持仓", "Webull持仓", "Webull 模拟盘持仓", "Webull模拟盘持仓"}:
@@ -210,10 +227,105 @@ class Chat:
     def _codex_answer(self, messages, facts: str) -> str:
         return codex_chat.answer(messages, facts=facts)
 
+    def _live_quotes(self, symbols: list[str]) -> str:
+        from .futu_gateway import FutuMarket
+
+        lines = [f"实时行情（北京 {datetime.now(ZoneInfo('Asia/Shanghai')):%m-%d %H:%M}）"]
+        fm = None
+        try:
+            fm = FutuMarket(lambda: datetime.now(ET))
+        except Exception:
+            fm = None
+        try:
+            for sym in symbols:
+                got = False
+                if fm is not None and not sym.endswith("-USD"):
+                    try:
+                        b = fm._cur_bars(sym, 5, 160)
+                        if not b.empty:
+                            last_px = float(b["close"].iloc[-1])
+                            last_t = b.index[-1]
+                            sess = str(b["session"].iloc[-1]) if "session" in b.columns else ""
+                            rth = b[b["session"] == "RTH"] if "session" in b.columns else b
+                            ref = None
+                            if not rth.empty:
+                                last_rth_day = rth.index[-1].date()
+                                prev_rth = rth[rth.index.date < last_rth_day] if sess == "RTH" else rth
+                                if not prev_rth.empty:
+                                    ref = float(prev_rth["close"].iloc[-1])
+                            chg = f" ({(last_px / ref - 1) * 100:+.2f}%)" if ref else ""
+                            lines.append(f"• {sym}: ${last_px:.2f}{chg} [{sess} {last_t:%H:%M} ET]")
+                            got = True
+                    except Exception:
+                        pass
+                if not got:
+                    try:
+                        r = requests.get(
+                            f"https://query1.finance.yahoo.com/v8/finance/chart/{sym}?range=2d&interval=5m&includePrePost=true",
+                            headers={"User-Agent": "Mozilla/5.0"},
+                            timeout=8,
+                        ).json()["chart"]["result"][0]
+                        m = r["meta"]
+                        q = r["indicators"]["quote"][0]
+                        closes = [float(x) for x in (q.get("close") or []) if x is not None]
+                        px = closes[-1] if closes else float(m["regularMarketPrice"])
+                        prev = m.get("chartPreviousClose") or m.get("previousClose")
+                        chg = f" ({(px / prev - 1) * 100:+.2f}%)" if prev else ""
+                        lines.append(f"• {sym}: ${px:,.2f}{chg}")
+                        got = True
+                    except Exception:
+                        pass
+                if not got:
+                    lines.append(f"• {sym}: 暂未查到报价")
+        finally:
+            if fm is not None:
+                fm.close()
+        return "\n".join(lines)
+
+    def _support_report(self) -> str:
+        from .support_monitor import check_once, format_wechat_message
+
+        try:
+            res = check_once(self.sandbox, force_push=False)
+            title, body = format_wechat_message(res["analysis"])
+            return f"{title}\n{body}"
+        except Exception as exc:
+            return f"支撑位体检暂时失败（{type(exc).__name__}），请稍后重试。"
+
+    def _arena_summary(self) -> str:
+        from .paper_arena import arena_snapshot
+        from .smc_paper import smc_arena_card
+
+        cards = arena_snapshot(self.sandbox)
+        try:
+            cards.append(smc_arena_card(self.sandbox))
+        except Exception:
+            pass
+        lines = [f"模拟盘总览（北京 {datetime.now(ZoneInfo('Asia/Shanghai')):%m-%d %H:%M}）"]
+        for c in cards:
+            lines.append(
+                f"• {c['label']}: ${c['equity']:,.2f} ({c['return_pct']:+.2%}) | {c['holding']}"
+            )
+        return "\n".join(lines)
+
+    def _live_facts_snippet(self) -> str:
+        parts = []
+        try:
+            parts.append(self._live_quotes(["SOXX", "SOXL", "SOXS", "BTC-USD"]))
+        except Exception:
+            pass
+        try:
+            parts.append(self._support_report())
+        except Exception:
+            pass
+        return "\n\n".join(parts)
+
     def _answer(self, text: str, *, forced_provider: str | None = None):
         user = {"role": "user", "content": text[:4000]}
         messages = [*self.history, user]
-        facts = chat_strategy.facts_for(text)
+        base_facts = chat_strategy.facts_for(text)
+        live_snap = self._live_facts_snippet()
+        facts = f"{base_facts}\n\n{live_snap}".strip() if live_snap else base_facts
         mode = forced_provider or chat_provider()
         if mode == "gemini":
             order = ("gemini", "codex", "openai") if forced_provider is None else ("gemini",)

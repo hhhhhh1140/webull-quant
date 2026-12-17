@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.webullquant.support_monitor</string>
+  <!-- SOXX/SOXL 支撑位回踩 + 5m 止跌研判微信推送（北京时间 17:00-00:30 活跃，00:30后自动静音） -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/caffeinate</string><string>-is</string>
+    <string>/Users/hhh/webull-quant/.venv/bin/python</string><string>-u</string><string>-m</string><string>wquant</string>
+    <string>support-monitor</string><string>watch</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>HTTP_PROXY</key><string>http://127.0.0.1:7897</string>
+    <key>HTTPS_PROXY</key><string>http://127.0.0.1:7897</string>
+    <key>NO_PROXY</key><string>127.0.0.1,localhost,pushplus.plus,www.pushplus.plus,api.wpush.cn,ilinkai.weixin.qq.com</string>
+  </dict>
+  <key>WorkingDirectory</key><string>/Users/hhh/webull-quant</string>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>60</integer>
+  <key>StandardOutPath</key><string>/Users/hhh/webull-quant/logs/support_monitor.out.log</string>
+  <key>StandardErrorPath</key><string>/Users/hhh/webull-quant/logs/support_monitor.err.log</string>
+</dict>
+</plist>

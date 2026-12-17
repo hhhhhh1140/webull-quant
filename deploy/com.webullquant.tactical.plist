@@ -7,10 +7,16 @@
   <!-- caffeinate -i：运行期间不让 Mac 进入闲置睡眠（合上盖子仍会睡眠） -->
   <key>ProgramArguments</key>
   <array>
-    <string>/usr/bin/caffeinate</string><string>-i</string>
+    <string>/usr/bin/caffeinate</string><string>-is</string>
     <string>/Users/hhh/webull-quant/.venv/bin/python</string><string>-u</string><string>-m</string><string>wquant</string>
     <string>run</string><string>--watch</string><string>--mode</string><string>webull</string>
   </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>HTTP_PROXY</key><string>http://127.0.0.1:7897</string>
+    <key>HTTPS_PROXY</key><string>http://127.0.0.1:7897</string>
+    <key>NO_PROXY</key><string>127.0.0.1,localhost</string>
+  </dict>
   <key>WorkingDirectory</key><string>/Users/hhh/webull-quant</string>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>

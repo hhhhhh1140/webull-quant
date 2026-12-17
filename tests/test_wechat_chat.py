@@ -126,7 +126,7 @@ def test_gemini_chat_request_and_wechat_provider_switching(monkeypatch, tmp_path
     assert clawbot.chat_provider() == "gemini"
     assert chat.respond("SOXL 今天怎么看") == "Gemini 正常回复"
     assert captured["headers"]["x-goog-api-key"] == "test-gem-key"
-    assert "gemini-2.5-flash:generateContent" in captured["url"]
+    assert "gemini-3-flash-preview:generateContent" in captured["url"]
 
     # One-off prefix overrides provider without changing saved preference
     assert chat.respond("GPT 帮我总结一下") == "Codex 回复"

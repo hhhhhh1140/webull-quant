@@ -179,9 +179,11 @@ cp .env.example .env
 
 ### 3. macOS 后台守护进程部署
 
-先核对 `deploy/*.plist` 中的项目路径，再运行安装脚本一键部署全部 4 个后台进程：
+先核对 `deploy/*.plist` 中的项目路径，再运行安装脚本一键部署全部 6 个后台进程：
 - `com.webullquant.tactical`：A 版（利率双开关）→ Webull 沙盒
 - `com.webullquant.arena`：B 版（防收割）+ 原版（2026 基准）→ 双本地实时模拟盘
+- `com.webullquant.smc`：SMC V2 双向模拟盘（SOXX 5m `Sweep → MSS → FVG` + 1H EMA12/36 因果趋势过滤）
+- `com.webullquant.support_monitor`：SOXX/SOXL 支撑区 24 小时盯盘与 5 项止跌打分（仅通过微信 ClawBot 主动推送）
 - `com.webullquant.dashboard`：本地只读仪表盘（`http://127.0.0.1:8765`）
 - `com.webullquant.wechat`：微信通知推送与 ClawBot 私聊服务
 
@@ -192,7 +194,7 @@ bash deploy/uninstall.sh   # 停止并移除后台服务
 
 > **本机运行注意事项：**
 > - 任务运行在本机时需保持 **开机、联网、富途 OpenD 登录在线**；
-> - `plist` 中已使用 `caffeinate -i` 防止**开盖闲置休眠**（可息屏），但**直接合上笔记本盖子**（未接外接显示器）仍会触发系统休眠断网并暂停策略。如需长期 7×24 无人值守，建议部署到云主机。
+> - `plist` 中已使用 `caffeinate -is` 防止**插电/开盖闲置休眠**（可息屏），并配置本地代理环境变量（如 `HTTP_PROXY`/`HTTPS_PROXY`），但**直接合上笔记本盖子**（未接外接显示器）仍会触发系统休眠断网并暂停策略。如需长期 7×24 无人值守，建议部署到云主机。
 
 ---
 
@@ -206,24 +208,29 @@ bash deploy/uninstall.sh   # 停止并移除后台服务
 ```
 
 用手机微信扫码确认后，在 ClawBot 对话里发送「帮助」即可激活会话：
+- **实时行情与快捷诊断指令**（本地直接拉取富途 OpenD / Yahoo 实时行情，秒回且绝不经过大模型）：
+  - `行情` / `报价` / `价格`：一键查看 `SOXX`、`SOXL`、`SOXS`、`BTC`、`ANT` 实时价格与涨跌幅；
+  - `查价 SOXL` / `ANT多少钱` / `查一下 NVDA`：查询任意美股或加密货币即时报价；
+  - `能买吗` / `支撑` / `止跌了吗`：即时运行 SOXX/SOXL 支撑区 5 项 5 分钟止跌评分 + 纳指期货健康度检查；
+  - `模拟盘` / `SMC`：查看 SMC V2 双向模拟盘（及三套策略）实时净值、持仓与最新信号；
 - **策略与账户指令**（本地直接执行，绝不经过大模型）：
   - `策略状态`：同时查看 A 版 / B 版 / 原版三套模拟盘的实时权益、收益率、持仓与利率门控；
   - `最近回测`、`Webull 模拟盘持仓`、`富途持仓`；
   - `买入 SOXL 2 股 限价 32.10`：预检 Webull 模拟盘整股限价单，3 分钟内回复返回的 8 位确认码才会提交；回复 `取消草稿` 清空待确认草稿。
 
-### 2. 普通问答模型（支持 ChatGPT/Codex 与 Gemini 自由切换）
+### 2. 普通问答模型（支持 Gemini 3 Flash 与 ChatGPT/Codex 自由切换）
 
-系统支持 4 种问答通道，均运行在隔离环境且**绝不透传券商密钥**，并自动注入最新策略资料：
+系统支持 4 种问答通道，均运行在隔离环境且**绝不透传券商密钥**，普通问答也会自动注入最新的实时行情（`SOXX/SOXL/SOXS/BTC`）与当前支撑区止跌评分上下文：
 
-1. **本机 ChatGPT / Codex CLI**（已登录 `ChatGPT.app` 内置 Codex 时开箱即用，免 API Key）；
-2. **本机官方 Gemini CLI（个人 Google 账号免 API Key）**：
-   ```bash
-   npm install -g @google/gemini-cli
-   gemini   # 首次启动选择 "Login with Google" 浏览器授权后 Ctrl+C 退出
-   ```
-3. **Gemini API Key（2–4 秒秒回，默认 `gemini-2.5-flash`）**：
+1. **Gemini API Key（推荐，2–4 秒秒回，默认 `gemini-3-flash-preview`）**：
    ```bash
    .venv/bin/python -m wquant wechat chat-gemini-setup
+   ```
+2. **本机 ChatGPT / Codex CLI**（已登录 `ChatGPT.app` 内置 Codex 时开箱即用，免 API Key，支持自动透传本地代理 `HTTP_PROXY`/`HTTPS_PROXY`）；
+3. **本机官方 Gemini CLI**（兼容 CLI 通道，视 Google 账号授权政策可用）：
+   ```bash
+   npm install -g @google/gemini-cli
+   gemini   # 首次启动完成授权后 Ctrl+C 退出
    ```
 4. **OpenAI Responses API Key（可选备用，默认 `gpt-5-mini`）**：
    ```bash
@@ -235,7 +242,17 @@ bash deploy/uninstall.sh   # 停止并移除后台服务
 - `当前模型`：查看当前默认引擎及各模型就绪状态
 - `Gemini 今天半导体怎么看` / `GPT 帮我总结一下`：单次指定引擎回答，不改变默认设置
 
-### 3. 微信公众号成交通知（PushPlus / WPush）
+### 3. 24 小时关键支撑区主动提醒（仅 ClawBot 推送）
+
+```bash
+.venv/bin/python -m wquant support-monitor check       # 单次检查（不推送）
+.venv/bin/python -m wquant support-monitor test        # 发送一条测试提醒到微信 ClawBot
+.venv/bin/python -m wquant support-monitor watch       # 前台持续盯盘（默认 00:00–24:00 全日）
+```
+
+盯盘守护进程每 3 分钟自动评估 SOXX 核心支撑区（区一 / 区二 / 反弹突破 / 下破止损线）与 5 分钟 K 线 5 项止跌特征，触发关键价位或止跌共振时自动通过微信 ClawBot 主动提醒（带冷却去重，不经由第三方 PushPlus）。
+
+### 4. 微信公众号成交通知（可选 PushPlus / WPush）
 
 ```bash
 .venv/bin/python -m wquant wechat setup                 # 默认 PushPlus（可选 --provider wpush）

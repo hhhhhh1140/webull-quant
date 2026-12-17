@@ -8,6 +8,13 @@
     <string>/Users/hhh/webull-quant/.venv/bin/python</string><string>-u</string><string>-m</string><string>wquant</string>
     <string>wechat</string><string>watch</string>
   </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key><string>/Users/hhh/.nvm/versions/node/v22.22.0/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+    <key>HTTP_PROXY</key><string>http://127.0.0.1:7897</string>
+    <key>HTTPS_PROXY</key><string>http://127.0.0.1:7897</string>
+    <key>NO_PROXY</key><string>127.0.0.1,localhost,ilinkai.weixin.qq.com,pushplus.plus,www.pushplus.plus,api.wpush.cn</string>
+  </dict>
   <key>WorkingDirectory</key><string>/Users/hhh/webull-quant</string>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
